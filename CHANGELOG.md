@@ -1,5 +1,82 @@
 # Changelog
 
+## [3.0.0](https://github.com/Firef0x/convex-mcp-gateway/compare/v2.0.0...v3.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* a task now reports `status: "failed"` with an inlined `error` for any non-`ConvexError` failure of its dispatch, where it previously reported `status: "completed"` with a result carrying `isError: true`. That covers a tool that crashed part-way and one that never executed at all, an argument-validator rejection being the common case of the latter. The wire text is unchanged and still generic; what moves is which field a polling client reads it from. A tool that throws a `ConvexError` is unaffected, as is every synchronous call.
+* a mount with `taskSupport` tools starts returning task handles where it previously ran inline. The blast radius is exactly the clients that declared the tasks extension, which is the population that asked to handle handles: an anonymous caller, a caller that never declared it, and a session-era caller all still get the synchronous answer. Hosts that want the old behaviour for a given call pass `tasks: { shouldCreate }`. `params.task` no longer starts a task and its `ttlMs` no longer shortens retention, so a task now lives the mount's full `retentionMs`. A `taskSupport: "required"` tool refuses a session-era call it used to dispatch.
+* the tasks extension's wire shape changes, so a client written against it needs updating whether or not the host changes anything. The capability moves under `extensions` on both sides; a `CreateTaskResult` is flat rather than wrapping a `task`; `createdAt` is an ISO-8601 string rather than milliseconds and is joined by `lastUpdatedAt`; `expiresAt` is replaced by a remaining-lifetime `ttlMs`; `tasks/get` answers `resultType: "complete"`; `tasks/update` and the new `tasks/cancel` acknowledge empty instead of returning the task; and `tasks/update` no longer accepts `action: "cancel"`. Hosts are unaffected: no mount option, hook signature, or registration changes. `docs/tasks.md` carries the contract.
+* three exported types widen, so a consumer taking this version recompiles against them whether or not it sets `anonymousResources`. `McpResourceProvider.list` / `.read` and `McpResourceReadHandler` now receive `McpResourceCaller`, which is nullable, so a provider reading `identity.subject` unconditionally needs one narrowing check. `McpResourceAuthorizerArgs` becomes a discriminated union with a fourth `mode`, so an authorizer that switched exhaustively over the old three gains a branch. Both are no-ops at runtime for a mount that leaves the option off, where the identity is never null. `docs/resources.md` carries the upgrade note.
+
+### Features
+
+* accept MCP 2025-11-25 as a supported legacy revision ([#24](https://github.com/Firef0x/convex-mcp-gateway/issues/24)) ([c30a966](https://github.com/Firef0x/convex-mcp-gateway/commit/c30a966fcd6f57801038d71d0f1efe43410073fd)), closes [#14](https://github.com/Firef0x/convex-mcp-gateway/issues/14)
+* add allowedOrigins and fix 2026-07-28 header handling ([#21](https://github.com/Firef0x/convex-mcp-gateway/issues/21)) ([94cea7b](https://github.com/Firef0x/convex-mcp-gateway/commit/94cea7bd823fb7dbdd39bf8dc8c1cf701772ec73))
+* add graceful MRTR capability fallback ([a265c6d](https://github.com/Firef0x/convex-mcp-gateway/commit/a265c6d7b4b58bf8af88f59f098be4f68b29bcf3))
+* add initialize instructions option ([ff1fc03](https://github.com/Firef0x/convex-mcp-gateway/commit/ff1fc03e64764e71c4a382774310a306eea99123))
+* Add MCP resource support ([1fcb5fd](https://github.com/Firef0x/convex-mcp-gateway/commit/1fcb5fda9ae5463d3dde07ae9935d8bdab8d6139))
+* add poll-first MCP Tasks with Convex Workflow ([#23](https://github.com/Firef0x/convex-mcp-gateway/issues/23)) ([d52ac6b](https://github.com/Firef0x/convex-mcp-gateway/commit/d52ac6ba0ffc574a555b018fa8d0f8ac10bd0604))
+* add requireAuth to challenge anonymous requests with 401 ([d5e0af4](https://github.com/Firef0x/convex-mcp-gateway/commit/d5e0af4fc52b2bac4f8494adf6334244ec9e953b))
+* answer ping on session-era connections ([#45](https://github.com/Firef0x/convex-mcp-gateway/issues/45)) ([48f7cd9](https://github.com/Firef0x/convex-mcp-gateway/commit/48f7cd9b515b11f6e3b0878b7aae963a77bd0d7f))
+* apply 2026-05-18 code review fixes (security, MCP spec, scale) ([9473a03](https://github.com/Firef0x/convex-mcp-gateway/commit/9473a0302013a3d2370aa7b62a97f6bae3f8311f))
+* audit pruning API, field-level redaction, authorizer-validator coverage ([906bc47](https://github.com/Firef0x/convex-mcp-gateway/commit/906bc4786144d1b2f37b1f906b6bd10e4e1eebbb))
+* bounded JSON Schema 2020-12 $ref and composition support ([#25](https://github.com/Firef0x/convex-mcp-gateway/issues/25)) ([ddf1881](https://github.com/Firef0x/convex-mcp-gateway/commit/ddf1881ca9dbc0e7d07a3aecf7173789673fa38d)), closes [#15](https://github.com/Firef0x/convex-mcp-gateway/issues/15)
+* **bridge:** add `overrides` to serveAuthorizationServerMetadata ([6f1c4e2](https://github.com/Firef0x/convex-mcp-gateway/commit/6f1c4e203f65b56b17dedcca7d3e286f75ad6c62))
+* bring MCP Tasks to the shipped SEP-2663 wire ([#64](https://github.com/Firef0x/convex-mcp-gateway/issues/64)) ([b04e0cc](https://github.com/Firef0x/convex-mcp-gateway/commit/b04e0cc1d2d0f08198a856e9f30709420523951a))
+* carry the full Implementation shape on serverInfo ([#43](https://github.com/Firef0x/convex-mcp-gateway/issues/43)) ([d46480d](https://github.com/Firef0x/convex-mcp-gateway/commit/d46480d8d52364ef4bb1798f8088d0b3bea268e5))
+* **component:** audit log, scope-aware tools/list, OAuth discovery, replace mode ([90a66dc](https://github.com/Firef0x/convex-mcp-gateway/commit/90a66dcd018a7d41bd69de6d2bf3e78609955485))
+* CORS support for browser MCP clients (claude.ai, web inspectors) ([bf694bc](https://github.com/Firef0x/convex-mcp-gateway/commit/bf694bcd9f212bdc328f83fba5887bff5647f248))
+* declarative tools option with change-detected registry sync ([0ee32dd](https://github.com/Firef0x/convex-mcp-gateway/commit/0ee32ddca6095343141188f4f7f8308ed027352a))
+* expose client capabilities to beforeCall hooks ([20d6779](https://github.com/Firef0x/convex-mcp-gateway/commit/20d6779b532b4ca837751a26834adc07c90cd661))
+* harden MCP OAuth and multi-round trips ([4075ce6](https://github.com/Firef0x/convex-mcp-gateway/commit/4075ce6b447252960f1934132fee107c792ea30d))
+* inject caller identity into tools via identityArg ([7273255](https://github.com/Firef0x/convex-mcp-gateway/commit/72732551c8e5f09cff00ec5104d6ede47a071228))
+* let a host serve resources to anonymous callers ([30edc8f](https://github.com/Firef0x/convex-mcp-gateway/commit/30edc8f666fb8f454945025d27f8930f111c2ef7)), closes [#51](https://github.com/Firef0x/convex-mcp-gateway/issues/51)
+* let the conformance suite authenticate, through a proxy ([#65](https://github.com/Firef0x/convex-mcp-gateway/issues/65)) ([86464c4](https://github.com/Firef0x/convex-mcp-gateway/commit/86464c4d69461c6f390668d36ad043dab89163c2))
+* let the server decide when a call becomes a task ([#66](https://github.com/Firef0x/convex-mcp-gateway/issues/66)) ([2cc97ca](https://github.com/Firef0x/convex-mcp-gateway/commit/2cc97ca6609858aff3128b456d78ecee79d6fccc))
+* opt-in OIDC bridge mode (DCR + AS metadata + tokenValidator) ([b8c625b](https://github.com/Firef0x/convex-mcp-gateway/commit/b8c625bbbe78b9b6b1c49251d51140059e2c4ca0))
+* optional `returns:` validator → outputSchema + structuredContent ([c58cc20](https://github.com/Firef0x/convex-mcp-gateway/commit/c58cc203845dfccf46e1be71141a43812844bb38))
+* pass through the icons field on tools, resources, and templates ([#38](https://github.com/Firef0x/convex-mcp-gateway/issues/38)) ([2968691](https://github.com/Firef0x/convex-mcp-gateway/commit/2968691e01c5c02a46729e66d14f71c606bbc222))
+* redact sensitive tool error messages from audit logs ([10d4061](https://github.com/Firef0x/convex-mcp-gateway/commit/10d4061fd7692d1cff95b2ec5dcdbcced50a8556))
+* **security:** bind session DELETE to creator's identity (BREAKING) ([851fbe9](https://github.com/Firef0x/convex-mcp-gateway/commit/851fbe97b991dfef697b337d061c04bbaad8007a))
+* **security:** sanitize wire error messages; ConvexError pass-through ([516229f](https://github.com/Firef0x/convex-mcp-gateway/commit/516229f7809aaeeaada3c5ff6a16b3bfd833b28c))
+* support MCP 2026 stateless transport ([2b23232](https://github.com/Firef0x/convex-mcp-gateway/commit/2b232323109a5f55c36833848e11151143871106))
+* support MCP elicitation via input_required ([#22](https://github.com/Firef0x/convex-mcp-gateway/issues/22)) ([45e8809](https://github.com/Firef0x/convex-mcp-gateway/commit/45e880901ebe588d553152f61073cb41fa00ffd9))
+* support MRTR input_required on resources/read ([#37](https://github.com/Firef0x/convex-mcp-gateway/issues/37)) ([f6298e4](https://github.com/Firef0x/convex-mcp-gateway/commit/f6298e414288ffe2a5cd0fc9437100934ccfabe4))
+* **transport:** MCP 2025-06-18 Streamable HTTP with sessions and SSE ([3a13ef1](https://github.com/Firef0x/convex-mcp-gateway/commit/3a13ef1fa11fc9e9dd6cf404bb1f5ea048ed7565))
+
+
+### Bug Fixes
+
+* align the two result contracts and correct what the docs promise ([#36](https://github.com/Firef0x/convex-mcp-gateway/issues/36)) ([87f58b4](https://github.com/Firef0x/convex-mcp-gateway/commit/87f58b4b6925e52aea01a1b157d152bc8be1eaae))
+* answer a malformed _meta as invalid params, and fail a crashed task ([#67](https://github.com/Firef0x/convex-mcp-gateway/issues/67)) ([85a72f3](https://github.com/Firef0x/convex-mcp-gateway/commit/85a72f3b65d74a1ed345f55c3577ebf8d4eaf3b4))
+* **ci:** allow esbuild postinstall under pnpm 11 ([a3cec35](https://github.com/Firef0x/convex-mcp-gateway/commit/a3cec3503b8bae2fafd955abd76c09f5443f5d8b))
+* **component:** revert host-callable functions from internal* back to public ([c55b524](https://github.com/Firef0x/convex-mcp-gateway/commit/c55b524500e1d2bf54306261f56a0074e8447d18))
+* correct MRTR replay contract and dual-era docs claims ([#28](https://github.com/Firef0x/convex-mcp-gateway/issues/28)) ([491e3f2](https://github.com/Firef0x/convex-mcp-gateway/commit/491e3f2f9d0621b20f3c1ce9fa3027ce4395a83f))
+* decode a routing header only when it is canonically base64 ([#61](https://github.com/Firef0x/convex-mcp-gateway/issues/61)) ([3dcb9d2](https://github.com/Firef0x/convex-mcp-gateway/commit/3dcb9d28697ae1f042c979036b00c1b902e4925e))
+* defer MRTR until pre-call hooks are available ([e1910b4](https://github.com/Firef0x/convex-mcp-gateway/commit/e1910b480f9bc96a74d58957450a2afbf0e9faf7))
+* don't 500 when ctx.auth.getUserIdentity throws on iss/aud mismatch ([bc3d76e](https://github.com/Firef0x/convex-mcp-gateway/commit/bc3d76e03ba4433b5e214ca3b36b1021ef6eb06d))
+* don't audit anonymous resource denials (audit-table DoS) ([476dc14](https://github.com/Firef0x/convex-mcp-gateway/commit/476dc14fb3ebab76bd424f40f7d171a94be0606b))
+* enforce the MRTR confirmation gate where a catalog enters the gateway ([#31](https://github.com/Firef0x/convex-mcp-gateway/issues/31)) ([57c0811](https://github.com/Firef0x/convex-mcp-gateway/commit/57c08118742070d14d5d00994805a6f45a2ed989))
+* give the tool-side host callbacks the context they actually receive ([#40](https://github.com/Firef0x/convex-mcp-gateway/issues/40)) ([e5237a3](https://github.com/Firef0x/convex-mcp-gateway/commit/e5237a32c8d6d7f123200e3b0bdc21fac6853f93))
+* harden tool protocol metadata passthrough ([#16](https://github.com/Firef0x/convex-mcp-gateway/issues/16)) ([c5c6bbf](https://github.com/Firef0x/convex-mcp-gateway/commit/c5c6bbf4d282a8bcf991556dd1833caa18d31e98))
+* include data.uri on the resource-not-found error ([#35](https://github.com/Firef0x/convex-mcp-gateway/issues/35)) ([cddbbff](https://github.com/Firef0x/convex-mcp-gateway/commit/cddbbfff8e33da6e1bcaa8bd8c6debbc01365b14))
+* keep accidental exception text off the MCP wire ([407fad2](https://github.com/Firef0x/convex-mcp-gateway/commit/407fad22c261fb65a91a3ed3fbaaaf3377a22942))
+* keep the stored schema faithful where it decides enforcement ([842bc71](https://github.com/Firef0x/convex-mcp-gateway/commit/842bc71a73569d67076bd1635a2abc836907a1f8))
+* list an empty catalog on a hook-only mount instead of refusing ([#44](https://github.com/Firef0x/convex-mcp-gateway/issues/44)) ([eaecc8a](https://github.com/Firef0x/convex-mcp-gateway/commit/eaecc8a5c4bc1dd7267e07ca400e4bf1cfab3ca3))
+* make a task result the CallToolResult the same call returns inline ([#33](https://github.com/Firef0x/convex-mcp-gateway/issues/33)) ([9be1968](https://github.com/Firef0x/convex-mcp-gateway/commit/9be1968c5b32b8426093a3abcc221705e1bb79c8)), closes [#30](https://github.com/Firef0x/convex-mcp-gateway/issues/30)
+* make an MRTR chain resolve exactly once ([#29](https://github.com/Firef0x/convex-mcp-gateway/issues/29)) ([72d1bf1](https://github.com/Firef0x/convex-mcp-gateway/commit/72d1bf1cc20b8a24eea12a38c40773e4a573eb12))
+* only emit structuredContent for a value shaped like structured output ([#34](https://github.com/Firef0x/convex-mcp-gateway/issues/34)) ([eac2b39](https://github.com/Firef0x/convex-mcp-gateway/commit/eac2b3941f775472ac43f630309e33de5cce3962))
+* **package:** correct author email in package.json ([0af24ac](https://github.com/Firef0x/convex-mcp-gateway/commit/0af24ac36be5fdaf17be94dbac7339365afbeca5))
+* preserve authored JSON Schema keywords through the registry ([610cb47](https://github.com/Firef0x/convex-mcp-gateway/commit/610cb473ce9ff3418136139dbed34c4adc9b0937)), closes [#48](https://github.com/Firef0x/convex-mcp-gateway/issues/48) [#49](https://github.com/Firef0x/convex-mcp-gateway/issues/49)
+* preserve tool protocol metadata ([#10](https://github.com/Firef0x/convex-mcp-gateway/issues/10)) ([6b1bde8](https://github.com/Firef0x/convex-mcp-gateway/commit/6b1bde812c041253109d87157a574792e939a21c))
+* refuse initialize at the modern wire, like the four methods beside it ([#63](https://github.com/Firef0x/convex-mcp-gateway/issues/63)) ([e8b4ab4](https://github.com/Firef0x/convex-mcp-gateway/commit/e8b4ab49bf817acd658c03378c42768060f15bd7))
+* regenerate the component API types ([#59](https://github.com/Firef0x/convex-mcp-gateway/issues/59)) ([8148274](https://github.com/Firef0x/convex-mcp-gateway/commit/8148274a52b2ea4fb7ac886a04919ebd33370a71))
+* treat a nullish MRTR fallback as no fallback ([aa06b54](https://github.com/Firef0x/convex-mcp-gateway/commit/aa06b54db688f1dcac3c3ddee1ffc7d046fcad76))
+* unbreak tools/list for legacy clients, and two result-handling holes ([#39](https://github.com/Firef0x/convex-mcp-gateway/issues/39)) ([d6af4ce](https://github.com/Firef0x/convex-mcp-gateway/commit/d6af4cee0b0e05ab1d3fb98ff8a54f94ecb574b9))
+* validate MCP tool names at registration (reject dotted names) ([3c10349](https://github.com/Firef0x/convex-mcp-gateway/commit/3c1034960dccada2009bda55b8513c15697380d8))
+
 ## [2.0.0](https://github.com/tfohlmeister/convex-mcp-gateway/compare/v1.0.0...v2.0.0) (2026-08-29)
 
 
